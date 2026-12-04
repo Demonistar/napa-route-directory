@@ -30,6 +30,7 @@ const emptySub = document.getElementById("emptySub");
 const updatedLine = document.getElementById("updatedLine");
 const offlineTag = document.getElementById("offlineTag");
 const uploadBtn = document.getElementById("uploadBtn");
+const recentToggle = document.getElementById("recentToggle");
 const videoModal = document.getElementById("videoModal");
 const videoPlayer = document.getElementById("videoPlayer");
 const videoModalTitle = document.getElementById("videoModalTitle");
@@ -112,6 +113,28 @@ function saveFavoriteCities(set) {
   }
 }
 let favoriteCities = loadFavoriteCities();
+
+// ── "Recently updated" browse filter (per-phone, local only) ─────────────────
+// Toggle chip that, while browsing, narrows the list to stops whose video was
+// updated inside the recent window. Persists per phone like favorites and
+// collapsed cities. Account-number search ignores it (see applySearch).
+const RECENT_FILTER_KEY = "napa-route-directory-recent-only";
+
+function loadRecentOnly() {
+  try {
+    return localStorage.getItem(RECENT_FILTER_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function saveRecentOnly(on) {
+  try {
+    localStorage.setItem(RECENT_FILTER_KEY, on ? "1" : "0");
+  } catch {
+    // localStorage unavailable, so the toggle just won't persist across reloads.
+  }
+}
+let recentOnly = loadRecentOnly();
 
 function toggleFavoriteCity(key) {
   if (favoriteCities.has(key)) favoriteCities.delete(key);
@@ -211,6 +234,21 @@ function getCityCode(city) {
   if (known) return known;
   const letters = trimmed.slice(0, 3);
   return letters.charAt(0).toUpperCase() + letters.slice(1).toLowerCase();
+}
+
+// ── Recently-updated video flag ──────────────────────────────────────────────
+// A video is "recently updated" for RECENT_WINDOW_DAYS after its file was
+// uploaded to Dropbox. videoUpdatedAt is that file's server_modified time,
+// written into data.json by the sync step; the driver's browser never calls
+// Dropbox. Missing, unparseable, or older than the window means not recent.
+const RECENT_WINDOW_DAYS = 60;
+const RECENT_WINDOW_MS = RECENT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+
+function isRecentlyUpdated(loc) {
+  if (!loc || !loc.videoUpdatedAt) return false;
+  const t = Date.parse(loc.videoUpdatedAt);
+  if (Number.isNaN(t)) return false;
+  return Date.now() - t <= RECENT_WINDOW_MS;
 }
 
 function openVideo(loc) {
@@ -324,11 +362,13 @@ function buildTicketLi(loc) {
   const cityCode = getCityCode(loc.city);
 
   const isFavorite = favorites.has(loc.id);
-  li.className = "ticket" + (hasImage ? " ticket--has-image" : "") + (isFavorite ? " ticket--favorite" : "");
+  const recent = isRecentlyUpdated(loc);
+  li.className = "ticket" + (hasImage ? " ticket--has-image" : "") + (isFavorite ? " ticket--favorite" : "") + (recent ? " ticket--recent" : "");
 
   li.innerHTML = `
     ${loc.accountNumber ? `<span class="ticket-account${hasImage ? " ticket-account--has-image" : ""}">#${escapeHtml(loc.accountNumber)}</span>` : `<span class="ticket-account ticket-account-empty"></span>`}
     ${cityCode ? `<span class="ticket-city">${escapeHtml(cityCode)}</span>` : ""}
+    ${recent ? `<span class="ticket-recent-tag" aria-label="Video updated recently">UPDATED</span>` : ""}
     <span class="ticket-name">${isFavorite ? `<span class="ticket-fav-star" aria-label="Favorited">&#9733;</span>` : ""}${escapeHtml(loc.name)}</span>
     <span class="ticket-btns">
       ${mapUrl ? `<a class="ticket-btn ticket-btn-map" href="${escapeAttr(mapUrl)}" target="_blank" rel="noopener" aria-label="Open map for ${escapeHtml(loc.name)}">Map</a>` : ""}
@@ -620,14 +660,30 @@ function applySearch() {
       : `${filtered.length} of ${allLocations.length} stops match`;
   } else {
     // Browsing: the State → City tree when ENABLE_GROUPING is on, otherwise
-    // one plain flat list of every stop.
+    // one plain flat list of every stop. The "Recently updated" toggle narrows
+    // the browse list to stops whose video changed inside the recent window;
+    // the account-number search branch above deliberately ignores it, so a stop
+    // can never be hidden from a direct search.
     emptyState.hidden = true;
-    if (ENABLE_GROUPING) {
-      renderGrouped(allLocations);
-    } else {
-      renderFlatList(applyFavoritesFirst(sortLocations(allLocations, sortSelect.value)));
+    const browseList = recentOnly ? allLocations.filter(isRecentlyUpdated) : allLocations;
+
+    if (recentOnly && browseList.length === 0) {
+      resultsEl.innerHTML = "";
+      emptyTitle.textContent = "No recently updated stops.";
+      emptySub.textContent = `No videos changed in the last ${RECENT_WINDOW_DAYS} days.`;
+      emptyState.hidden = false;
+      statusLine.textContent = "";
+      return;
     }
-    statusLine.textContent = `Showing all ${allLocations.length} stops`;
+
+    if (ENABLE_GROUPING) {
+      renderGrouped(browseList);
+    } else {
+      renderFlatList(applyFavoritesFirst(sortLocations(browseList, sortSelect.value)));
+    }
+    statusLine.textContent = recentOnly
+      ? `Showing ${browseList.length} recently updated ${browseList.length === 1 ? "stop" : "stops"}`
+      : `Showing all ${allLocations.length} stops`;
   }
 }
 
@@ -716,6 +772,18 @@ setInterval(tickCountdown, 1000);
 
 searchInput.addEventListener("input", applySearch);
 sortSelect.addEventListener("change", applySearch);
+
+function syncRecentToggleUi() {
+  recentToggle.classList.toggle("recent-toggle--on", recentOnly);
+  recentToggle.setAttribute("aria-pressed", String(recentOnly));
+}
+recentToggle.addEventListener("click", () => {
+  recentOnly = !recentOnly;
+  saveRecentOnly(recentOnly);
+  syncRecentToggleUi();
+  applySearch();
+});
+syncRecentToggleUi();
 
 // ── Upload button → Google Form ─────────────────────────────────────────────
 function openSubmissionForm() {

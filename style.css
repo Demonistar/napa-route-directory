@@ -7,6 +7,8 @@
   --ink:#141414;
   --ink-soft:#5B5B57;
   --red:#D64550;
+  --fresh:#1D6FE0;
+  --fresh-wash:#EEF4FD;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
 }
@@ -165,6 +167,49 @@ main{
   outline-offset:1px;
 }
 
+.filter-row{
+  display:flex;
+  margin-top:8px;
+}
+
+.recent-toggle{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  border:2px solid var(--navy);
+  background:#fff;
+  color:var(--navy);
+  font-family:var(--sans);
+  font-weight:700;
+  font-size:13px;
+  padding:7px 12px;
+  border-radius:999px;
+  cursor:pointer;
+}
+
+.recent-toggle-dot{
+  width:9px;
+  height:9px;
+  border-radius:50%;
+  background:var(--fresh);
+  flex-shrink:0;
+}
+
+.recent-toggle--on{
+  background:var(--fresh);
+  border-color:var(--fresh);
+  color:#fff;
+}
+
+.recent-toggle--on .recent-toggle-dot{
+  background:#fff;
+}
+
+.recent-toggle:focus-visible{
+  outline:3px solid var(--yellow);
+  outline-offset:1px;
+}
+
 .status-line{
   margin:2px 2px 10px;
   font-family:var(--mono);
@@ -244,6 +289,27 @@ main{
 .ticket-fav-star{
   color:var(--yellow);
   margin-right:4px;
+}
+
+/* Recently-updated video (see isRecentlyUpdated in app.js): blue left edge,
+   a faint blue wash, and an UPDATED tag. Blue avoids colliding with the green
+   photo ring or the amber favorite edge; placed after .ticket--favorite so a
+   stop that's both shows the blue edge while the star still marks the favorite. */
+.ticket--recent{
+  border-left-color:var(--fresh);
+  background:var(--fresh-wash);
+}
+
+.ticket-recent-tag{
+  font-family:var(--mono);
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:0.04em;
+  color:#fff;
+  background:var(--fresh);
+  padding:2px 6px;
+  border-radius:4px;
+  flex-shrink:0;
 }
 
 .ticket-name{
